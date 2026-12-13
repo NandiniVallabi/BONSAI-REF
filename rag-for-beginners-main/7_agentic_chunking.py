@@ -1,0 +1,87 @@
+import os
+import sys
+import urllib.request
+from dotenv import load_dotenv
+
+# Ensure console supports UTF-8 on Windows
+if sys.platform == "win32" and hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+# Load environment variables
+load_dotenv()
+
+
+def get_llm():
+    """Use local Ollama if available, otherwise fallback to OpenAI."""
+    try:
+        req = urllib.request.Request("http://localhost:11434/api/tags", method="GET")
+        with urllib.request.urlopen(req, timeout=1) as response:
+            if response.status == 200:
+                from langchain_community.llms import Ollama
+                print("Connecting to local Ollama (qwen:0.5b)...")
+                return Ollama(model="qwen:0.5b")
+    except Exception:
+        pass
+
+    from langchain_openai import ChatOpenAI
+    print("Using OpenAI (gpt-3.5-turbo)...")
+    return ChatOpenAI(model="gpt-3.5-turbo", temperature=0)
+
+
+llm = get_llm()
+
+# Tesla text to chunk
+tesla_text = """Tesla's Q3 Results
+Tesla reported record revenue of $25.2B in Q3 2024.
+The company exceeded analyst expectations by 15%.
+Revenue growth was driven by strong vehicle deliveries.
+
+Model Y Performance  
+The Model Y became the best-selling vehicle globally, with 350,000 units sold.
+Customer satisfaction ratings reached an all-time high of 96%.
+Model Y now represents 60% of Tesla's total vehicle sales.
+
+Production Challenges
+Supply chain issues caused a 12% increase in production costs.
+Tesla is working to diversify its supplier base.
+New manufacturing techniques are being implemented to reduce costs."""
+
+# Create the prompt
+prompt = f"""
+You are a text chunking expert. Split this text into logical chunks.
+
+Rules:
+- Each chunk should be around 200 characters or less
+- Split at natural topic boundaries
+- Keep related information together
+- Put "<<<SPLIT>>>" between chunks
+
+Text:
+{tesla_text}
+
+Return the text with <<<SPLIT>>> markers where you want to split:
+"""
+
+# Get AI response
+print("🤖 Asking AI to chunk the text...")
+response = llm.invoke(prompt)
+marked_text = response.content if hasattr(response, "content") else str(response)
+
+# Split the text at the markers
+chunks = marked_text.split("<<<SPLIT>>>")
+
+# Clean up the chunks (remove extra whitespace)
+clean_chunks = []
+for chunk in chunks:
+    cleaned = chunk.strip()
+    if cleaned:  # Only keep non-empty chunks
+        clean_chunks.append(cleaned)
+
+# Show results
+print("\n🎯 AGENTIC CHUNKING RESULTS:")
+print("=" * 50)
+
+for i, chunk in enumerate(clean_chunks, 1):
+    print(f"Chunk {i}: ({len(chunk)} chars)")
+    print(f'"{chunk}"')
+    print()
